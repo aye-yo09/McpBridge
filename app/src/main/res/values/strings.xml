@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Phone MCP Bridge</string>
+    <string name="a11y_description">Lets the local MCP server read the screen and perform taps, swipes, typing and navigation on request from an AI agent you connect.</string>
+</resources>
