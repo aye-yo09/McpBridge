@@ -1,0 +1,63 @@
+name: Unzip upload
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "Base name of your upload (upload -> upload.zip / upload.zip.001 / upload.z01)"
+        default: "upload"
+        required: true
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Join parts and extract
+        env:
+          NAME: ${{ inputs.name }}
+        run: |
+          set -e
+          shopt -s nullglob
+          p7=("$NAME".zip.[0-9][0-9][0-9])   # upload.zip.001, .002 ...
+          pz=("$NAME".z[0-9][0-9])           # upload.z01, .z02 ... + upload.zip
+
+          if [ ${#p7[@]} -gt 0 ]; then
+            i=1
+            for p in "${p7[@]}"; do
+              exp=$(printf "%s.zip.%03d" "$NAME" $i)
+              [ "$p" = "$exp" ] || { echo "Missing $exp. Upload it and run again."; exit 1; }
+              i=$((i+1))
+            done
+            cat "${p7[@]}" > /tmp/full.zip
+            cleanup=("${p7[@]}")
+          elif [ ${#pz[@]} -gt 0 ]; then
+            [ -f "$NAME.zip" ] || { echo "Missing $NAME.zip (the last part). Upload it and run again."; exit 1; }
+            i=1
+            for p in "${pz[@]}"; do
+              exp=$(printf "%s.z%02d" "$NAME" $i)
+              [ "$p" = "$exp" ] || { echo "Missing $exp. Upload it and run again."; exit 1; }
+              i=$((i+1))
+            done
+            zip -s 0 "$NAME.zip" --out /tmp/full.zip
+            cleanup=("${pz[@]}" "$NAME.zip")
+          elif [ -f "$NAME.zip" ]; then
+            cp "$NAME.zip" /tmp/full.zip
+            cleanup=("$NAME.zip")
+          else
+            echo "No file named $NAME.zip, $NAME.zip.001 or $NAME.z01 found in the repo root."; exit 1
+          fi
+
+          unzip -o /tmp/full.zip -x '.github/*'
+          rm -f "${cleanup[@]}"
+
+          big=$(find . -path ./.git -prune -o -type f -size +99M -print)
+          if [ -n "$big" ]; then
+            echo "These files are over GitHub's 100 MB limit:"; echo "$big"; exit 1
+          fi
+
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -m "Unpack $NAME" || exit 0
+          git push
